@@ -342,10 +342,22 @@
         element.hidden = !roundedToZero;
       };
 
-      const clearResult = (inputId, outputId) => {
-        document.getElementById(inputId).textContent = '—';
-        document.getElementById(outputId).textContent = '—';
+      const clearResult = (direction) => {
+        document.getElementById(`${direction}-input-result`).textContent = '—';
+        document.getElementById(`${direction}-output-result`).textContent = '—';
+        setMessage(document.getElementById(`${direction}-message`));
+        setRoundingWarning(document.getElementById(`${direction}-rounding-warning`));
       };
+
+      for (const [form, direction] of [[wavelengthForm, 'wavelength'], [energyForm, 'energy']]) {
+        const invalidateResult = () => clearResult(direction);
+        form.addEventListener('input', invalidateResult);
+        form.addEventListener('change', (event) => {
+          // A number field can emit change on blur after conversion with Enter.
+          if (event.target.tagName === 'SELECT') invalidateResult();
+        });
+        form.addEventListener('invalid', invalidateResult, true);
+      }
 
       const photonEnergyFromWavelength = (value, wavelengthUnit, energyUnit) => {
         const wavelengthFactor = Number(wavelengthUnit.value);
@@ -377,11 +389,9 @@
 
       wavelengthForm.addEventListener('submit', (event) => {
         event.preventDefault();
+        clearResult('wavelength');
         const message = document.getElementById('wavelength-message');
         const roundingWarning = document.getElementById('wavelength-rounding-warning');
-        setMessage(message);
-        setRoundingWarning(roundingWarning);
-        clearResult('wavelength-input-result', 'wavelength-output-result');
 
         try {
           const value = readPositiveNumber(document.getElementById('wavelength-value'));
@@ -401,11 +411,9 @@
 
       energyForm.addEventListener('submit', (event) => {
         event.preventDefault();
+        clearResult('energy');
         const message = document.getElementById('energy-message');
         const roundingWarning = document.getElementById('energy-rounding-warning');
-        setMessage(message);
-        setRoundingWarning(roundingWarning);
-        clearResult('energy-input-result', 'energy-output-result');
 
         try {
           const value = readPositiveNumber(document.getElementById('energy-value'));

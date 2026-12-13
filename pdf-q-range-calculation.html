@@ -138,7 +138,7 @@
 
           <section class="calculator-explanation">
             <h2>使い方</h2>
-            <p>格子定数 a，X線波長 λ，測定するQ範囲を入力してください。初期値は，a = 16.99 ÅのZIF-8と，λ = 0.496054 Åの測定を想定しています。表の「収録」は，反射位置がQ<sub>min</sub>以上かつQ<sub>max</sub>以下にあることを意味します。</p>
+            <p>格子定数 a，X線波長 λ，測定するQ範囲を入力してください。初期値は，a = 16.99 ÅのZIF-8と，λ = 0.496054 Åの測定を想定しています。表の「収録」は，反射位置がQ<sub>min</sub>以上かつQ<sub>max</sub>以下にあることを意味します。反射位置が測定範囲の境界に近い場合は，判定の根拠が分かるように，必要に応じて表のQの表示桁数を増やします。</p>
             <p>例えばQ<sub>min</sub> = 0.70 Å<sup>−1</sup>では，ZIF-8の(110)反射は低角側で失われますが，(200)以降の代表反射は収録範囲に入ります。Q<sub>max</sub>を大きくすると，PDFの概算実空間分解能 Δr ≈ π/Q<sub>max</sub>は小さくなります。</p>
 
             <h2>計算方法と注意</h2>
@@ -186,21 +186,30 @@
         maximumFractionDigits: digits
       });
 
-      const readPositive = (id) => {
-        const value = Number(document.getElementById(id).value);
-        if (!Number.isFinite(value) || value <= 0) {
-          throw new Error('すべての入力値に0より大きい有限の数値を入力してください。');
+      const readValue = (id, label) => {
+        const input = document.getElementById(id);
+        const raw = input.value.trim();
+        const value = Number(raw);
+        if (!raw || !Number.isFinite(value) || value < Number(input.min)) {
+          throw new Error(`${label}には${input.min}以上の有限の数値を入力してください。`);
         }
         return value;
       };
 
-      const readQMin = () => {
-        const raw = document.getElementById('q-min').value.trim();
-        const value = Number(raw);
-        if (raw === '' || !Number.isFinite(value) || value < 0) {
-          throw new Error('Qminには0以上の有限の数値を入力してください。');
+      // Preserve the entered bounds and keep rounded reflection positions on the correct side of each bound.
+      const formatBound = (q) => {
+        const rounded = format(q);
+        return Number(rounded) === q ? rounded : String(q);
+      };
+
+      const formatReflectionQ = (q, min, max) => {
+        for (let digits = 3; digits <= 12; digits++) {
+          const text = format(q, digits);
+          const shown = Number(text);
+          if (Math.sign(shown - min) === Math.sign(q - min) &&
+              Math.sign(shown - max) === Math.sign(q - max)) return text;
         }
-        return value;
+        return String(q);
       };
 
       const setMessage = (text = '') => {
@@ -227,15 +236,15 @@
         tableBody.replaceChildren();
 
         try {
-          const a = readPositive('lattice-constant');
-          const wavelength = readPositive('xray-wavelength');
-          const qMin = readQMin();
-          const qMax = readPositive('q-max');
+          const a = readValue('lattice-constant', 'a');
+          const wavelength = readValue('xray-wavelength', 'λ');
+          const qMin = readValue('q-min', 'Qmin');
+          const qMax = readValue('q-max', 'Qmax');
           if (qMin >= qMax) throw new Error('QmaxはQminより大きくしてください。');
 
           const qLimit = 4 * Math.PI / wavelength;
           if (qMax > qLimit) {
-            throw new Error(`Qmaxが指定波長の理論上限（4π/λ = ${format(qLimit, 6)} Å⁻¹）を超えています。Qmaxを小さくするか，波長を短くしてください。`);
+            throw new Error(`Qmaxが指定波長の理論上限（4π/λ = ${qLimit} Å⁻¹）を超えています。Qmaxを小さくするか，波長を短くしてください。`);
           }
 
           const results = calculate(a, wavelength, qMin, qMax);
@@ -244,7 +253,7 @@
             const values = [
               result.label,
               `${format(result.d, 3)}`,
-              `${format(result.q, 3)}`,
+              formatReflectionQ(result.q, qMin, qMax),
               Number.isFinite(result.twoTheta) ? format(result.twoTheta, 4) : '—',
               result.status
             ];
@@ -257,7 +266,7 @@
           }
 
           const covered = results.filter((result) => result.covered).length;
-          document.getElementById('q-range-result').textContent = `${format(qMin, 3)}–${format(qMax, 3)} Å⁻¹`;
+          document.getElementById('q-range-result').textContent = `${formatBound(qMin)}–${formatBound(qMax)} Å⁻¹`;
           document.getElementById('real-space-resolution').textContent = `${format(Math.PI / qMax, 4)} Å`;
           document.getElementById('covered-count').textContent = `${covered} / ${results.length}`;
 

@@ -140,7 +140,7 @@
 
           <section class="calculator-explanation">
             <h2>How to use</h2>
-            <p>Enter the lattice constant a, X-ray wavelength λ, and measured Q range. The default values assume ZIF-8 with a = 16.99 Å and a measurement using λ = 0.496054 Å. “Covered” means that the geometric reflection position lies between Q<sub>min</sub> and Q<sub>max</sub>.</p>
+            <p>Enter the lattice constant a, X-ray wavelength λ, and measured Q range. The default values assume ZIF-8 with a = 16.99 Å and a measurement using λ = 0.496054 Å. “Covered” means that the geometric reflection position lies between Q<sub>min</sub> and Q<sub>max</sub>, inclusive. The table shows extra decimal places near a boundary when needed to make the comparison clear.</p>
             <p>For example, with Q<sub>min</sub> = 0.70 Å<sup>−1</sup>, the ZIF-8 (110) reflection is lost on the low-angle side, while the representative reflections from (200) onward remain within the selected range. Increasing Q<sub>max</sub> decreases the approximate real-space resolution Δr ≈ π/Q<sub>max</sub>.</p>
 
             <h2>Method and limitations</h2>
@@ -188,21 +188,30 @@
         maximumFractionDigits: digits
       });
 
-      const readPositive = (id) => {
-        const value = Number(document.getElementById(id).value);
-        if (!Number.isFinite(value) || value <= 0) {
-          throw new Error('Enter a finite value greater than 0 for every field.');
+      const readValue = (id, label) => {
+        const input = document.getElementById(id);
+        const raw = input.value.trim();
+        const value = Number(raw);
+        if (!raw || !Number.isFinite(value) || value < Number(input.min)) {
+          throw new Error(`Enter a finite value of ${input.min} or greater for ${label}.`);
         }
         return value;
       };
 
-      const readQMin = () => {
-        const raw = document.getElementById('q-min').value.trim();
-        const value = Number(raw);
-        if (raw === '' || !Number.isFinite(value) || value < 0) {
-          throw new Error('Enter a finite value of 0 or greater for Qmin.');
+      // Preserve the entered bounds and keep rounded reflection positions on the correct side of each bound.
+      const formatBound = (q) => {
+        const rounded = format(q);
+        return Number(rounded) === q ? rounded : String(q);
+      };
+
+      const formatReflectionQ = (q, min, max) => {
+        for (let digits = 3; digits <= 12; digits++) {
+          const text = format(q, digits);
+          const shown = Number(text);
+          if (Math.sign(shown - min) === Math.sign(q - min) &&
+              Math.sign(shown - max) === Math.sign(q - max)) return text;
         }
-        return value;
+        return String(q);
       };
 
       const setMessage = (text = '') => {
@@ -229,15 +238,15 @@
         tableBody.replaceChildren();
 
         try {
-          const a = readPositive('lattice-constant');
-          const wavelength = readPositive('xray-wavelength');
-          const qMin = readQMin();
-          const qMax = readPositive('q-max');
+          const a = readValue('lattice-constant', 'a');
+          const wavelength = readValue('xray-wavelength', 'λ');
+          const qMin = readValue('q-min', 'Qmin');
+          const qMax = readValue('q-max', 'Qmax');
           if (qMin >= qMax) throw new Error('Qmax must be greater than Qmin.');
 
           const qLimit = 4 * Math.PI / wavelength;
           if (qMax > qLimit) {
-            throw new Error(`Qmax exceeds the theoretical limit for this wavelength (4π/λ = ${format(qLimit, 6)} Å⁻¹). Reduce Qmax or use a shorter wavelength.`);
+            throw new Error(`Qmax exceeds the theoretical limit for this wavelength (4π/λ = ${qLimit} Å⁻¹). Reduce Qmax or use a shorter wavelength.`);
           }
 
           const results = calculate(a, wavelength, qMin, qMax);
@@ -246,7 +255,7 @@
             const values = [
               result.label,
               `${format(result.d, 3)}`,
-              `${format(result.q, 3)}`,
+              formatReflectionQ(result.q, qMin, qMax),
               Number.isFinite(result.twoTheta) ? format(result.twoTheta, 4) : '—',
               result.status
             ];
@@ -259,7 +268,7 @@
           }
 
           const covered = results.filter((result) => result.covered).length;
-          document.getElementById('q-range-result').textContent = `${format(qMin, 3)}–${format(qMax, 3)} Å⁻¹`;
+          document.getElementById('q-range-result').textContent = `${formatBound(qMin)}–${formatBound(qMax)} Å⁻¹`;
           document.getElementById('real-space-resolution').textContent = `${format(Math.PI / qMax, 4)} Å`;
           document.getElementById('covered-count').textContent = `${covered} / ${results.length}`;
 
